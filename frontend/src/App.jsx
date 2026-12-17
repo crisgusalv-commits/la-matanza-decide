@@ -1,0 +1,27 @@
+import {useEffect,useMemo,useState} from "react";
+import {MapContainer,TileLayer,CircleMarker,Tooltip,useMap} from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+const API=import.meta.env.VITE_API_URL||"http://localhost:8080";
+function FlyTo({place}){const map=useMap();useEffect(()=>{if(place)map.flyTo([place.latitud,place.longitud],13,{duration:.8});},[place,map]);return null;}
+export default function App(){
+ const [localidades,setLocalidades]=useState([]),[candidatos,setCandidatos]=useState([]);
+ const [localidadId,setLocalidadId]=useState(""),[candidatoId,setCandidatoId]=useState("");
+ const [resultados,setResultados]=useState([]),[mensaje,setMensaje]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ const seleccionada=useMemo(()=>localidades.find(x=>String(x.id)===String(localidadId)),[localidades,localidadId]);
+ async function cargarResultados(id=""){const u=id?`${API}/api/encuestas/resultados?localidadId=${id}`:`${API}/api/encuestas/resultados`;const r=await fetch(u);if(!r.ok)throw Error("No se pudieron cargar los resultados");setResultados(await r.json());}
+ useEffect(()=>{(async()=>{try{const [l,c]=await Promise.all([fetch(`${API}/api/localidades`),fetch(`${API}/api/candidatos`)]);if(!l.ok||!c.ok)throw Error("No se pudo conectar con el backend");setLocalidades(await l.json());setCandidatos(await c.json());await cargarResultados();}catch(e){setError(e.message+"; verificá Spring Boot y PostgreSQL.");}finally{setLoading(false);}})();},[]);
+ useEffect(()=>{cargarResultados(localidadId).catch(e=>setError(e.message));},[localidadId]);
+ async function votar(e){e.preventDefault();setMensaje("");setError("");try{const r=await fetch(`${API}/api/encuestas`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({localidadId:Number(localidadId),candidatoId:Number(candidatoId)})});const d=await r.json();if(!r.ok)throw Error(d.message||"No se pudo registrar");setMensaje(d.mensaje);setCandidatoId("");await cargarResultados(localidadId);}catch(e){setError(e.message);}}
+ const total=resultados.reduce((s,x)=>s+x.cantidad,0);
+ if(loading)return <main className="shell">Cargando...</main>;
+ return <main className="shell">
+  <header><div><small>PARTICIPACIÓN CIUDADANA</small><h1>La Matanza Decide</h1><p>Un espacio independiente para conocer opiniones ciudadanas.</p></div><b>Encuesta no oficial</b></header>
+  <aside>Esta es una encuesta voluntaria, no una elección oficial. Sus resultados no representan necesariamente a toda la población ni constituyen un pronóstico electoral.</aside>
+  <div className="layout"><section className="panel"><h2>Explorá el municipio</h2><p>Seleccioná un punto del mapa o una localidad.</p>
+   <MapContainer center={[-34.76,-58.60]} zoom={11} scrollWheelZoom className="map"><TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/><FlyTo place={seleccionada}/>{localidades.map(l=><CircleMarker key={l.id} center={[l.latitud,l.longitud]} radius={String(l.id)===String(localidadId)?10:7} pathOptions={{color:"#174b7a",fillColor:String(l.id)===String(localidadId)?"#fb923c":"#60a5fa",fillOpacity:.9}} eventHandlers={{click:()=>setLocalidadId(String(l.id))}}><Tooltip>{l.nombre}</Tooltip></CircleMarker>)}</MapContainer>
+   <label>Localidad</label><select value={localidadId} onChange={e=>setLocalidadId(e.target.value)}><option value="">Todo el municipio</option>{localidades.map(l=><option key={l.id} value={l.id}>{l.nombre}</option>)}</select><small>Los marcadores son aproximados; aún no son límites territoriales oficiales.</small>
+  </section><section className="panel"><h2>Encuesta ciudadana</h2><p className="muted">Candidatos ficticios para probar el sistema.</p><form onSubmit={votar}><label>Tu localidad</label><select required value={localidadId} onChange={e=>setLocalidadId(e.target.value)}><option value="">Seleccioná</option>{localidades.map(l=><option key={l.id} value={l.id}>{l.nombre}</option>)}</select><label>¿Qué opción elegirías?</label>{candidatos.map(c=><label className={`candidate ${String(c.id)===String(candidatoId)?"selected":""}`} key={c.id}><input type="radio" name="candidate" checked={String(c.id)===String(candidatoId)} onChange={()=>setCandidatoId(String(c.id))}/><span><b>{c.nombre}</b><small>{c.agrupacion}</small></span></label>)}<button disabled={!localidadId||!candidatoId}>Registrar mi opinión</button></form>{mensaje&&<p className="success">{mensaje}</p>}{error&&<p className="error">{error}</p>}<small>No solicitamos datos personales. Esta versión no impide participaciones repetidas.</small></section></div>
+  <section className="panel results"><div className="result-head"><div><h2>Resultados</h2><p>{seleccionada?.nombre||"Todo el municipio"}</p></div><b>{total} respuestas</b></div>{!resultados.length?<p className="muted">Todavía no hay respuestas.</p>:resultados.map(r=>{const pct=total?100*r.cantidad/total:0;return <div className="result" key={r.candidatoId}><div><b>{r.candidato}</b><span>{r.cantidad} · {pct.toFixed(1)}%</span></div><div className="bar"><i style={{width:`${pct}%`}}/></div><small>{r.agrupacion}</small></div>})}<small>Los porcentajes reflejan solamente las respuestas recibidas en esta plataforma.</small></section>
+  <footer>La Matanza Decide · Proyecto independiente · MVP</footer>
+ </main>;
+}

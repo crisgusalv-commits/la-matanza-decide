@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lamatanza
+      POSTGRES_USER: lamatanza
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta configurar POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - lamatanza_data:/var/lib/postgresql/data
+
+volumes:
+  lamatanza_data:
